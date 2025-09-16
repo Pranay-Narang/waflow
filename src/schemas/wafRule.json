@@ -1,0 +1,182 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AWS WAFv2 Rule",
+  "type": "object",
+  "required": ["Name", "Priority", "Statement", "Action", "VisibilityConfig"],
+  "properties": {
+    "Name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9-_]+$"
+    },
+    "Priority": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "Statement": {
+      "$ref": "#/definitions/Statement"
+    },
+    "Action": {
+      "type": "object",
+      "oneOf": [
+        { "properties": { "Allow": { "type": "object" } }, "required": ["Allow"], "additionalProperties": false },
+        { "properties": { "Block": { "type": "object" } }, "required": ["Block"], "additionalProperties": false },
+        { "properties": { "Count": { "type": "object" } }, "required": ["Count"], "additionalProperties": false }
+      ]
+    },
+    "VisibilityConfig": {
+      "type": "object",
+      "required": ["SampledRequestsEnabled", "CloudWatchMetricsEnabled", "MetricName"],
+      "properties": {
+        "SampledRequestsEnabled": { "type": "boolean" },
+        "CloudWatchMetricsEnabled": { "type": "boolean" },
+        "MetricName": { "type": "string", "minLength": 1, "maxLength": 255 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Statement": {
+      "type": "object",
+      "oneOf": [
+        { "type": "object", "properties": { "ByteMatchStatement": { "$ref": "#/definitions/ByteMatchStatement" } }, "required": ["ByteMatchStatement"], "additionalProperties": false },
+        { "type": "object", "properties": { "GeoMatchStatement": { "$ref": "#/definitions/GeoMatchStatement" } }, "required": ["GeoMatchStatement"], "additionalProperties": false },
+        { "type": "object", "properties": { "IPSetReferenceStatement": { "$ref": "#/definitions/IPSetReferenceStatement" } }, "required": ["IPSetReferenceStatement"], "additionalProperties": false },
+        { "type": "object", "properties": { "RegexMatchStatement": { "$ref": "#/definitions/RegexMatchStatement" } }, "required": ["RegexMatchStatement"], "additionalProperties": false },
+        { "type": "object", "properties": { "AndStatement": { "$ref": "#/definitions/AndStatement" } }, "required": ["AndStatement"], "additionalProperties": false },
+        { "type": "object", "properties": { "OrStatement": { "$ref": "#/definitions/OrStatement" } }, "required": ["OrStatement"], "additionalProperties": false },
+        { "type": "object", "properties": { "NotStatement": { "$ref": "#/definitions/NotStatement" } }, "required": ["NotStatement"], "additionalProperties": false },
+        { "type": "object", "properties": { "RateBasedStatement": { "$ref": "#/definitions/RateBasedStatement" } }, "required": ["RateBasedStatement"], "additionalProperties": false }
+      ]
+    },
+    "ByteMatchStatement": {
+      "type": "object",
+      "required": ["SearchString", "FieldToMatch", "TextTransformations", "PositionalConstraint"],
+      "properties": {
+        "SearchString": { "type": "string" },
+        "FieldToMatch": { "$ref": "#/definitions/FieldToMatch" },
+        "TextTransformations": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/TextTransformation" }
+        },
+        "PositionalConstraint": {
+          "type": "string",
+          "enum": ["EXACTLY", "STARTS_WITH", "ENDS_WITH", "CONTAINS", "CONTAINS_WORD"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "GeoMatchStatement": {
+      "type": "object",
+      "required": ["CountryCodes"],
+      "properties": {
+        "CountryCodes": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Z]{2}$" }
+        },
+        "ForwardedIPConfig": { "$ref": "#/definitions/ForwardedIPConfig" }
+      },
+      "additionalProperties": false
+    },
+    "IPSetReferenceStatement": {
+      "type": "object",
+      "required": ["ARN"],
+      "properties": {
+        "ARN": { "type": "string" },
+        "IPSetForwardedIPConfig": { "$ref": "#/definitions/ForwardedIPConfig" }
+      },
+      "additionalProperties": false
+    },
+    "RegexMatchStatement": {
+      "type": "object",
+      "required": ["RegexString", "FieldToMatch", "TextTransformations"],
+      "properties": {
+        "RegexString": { "type": "string" },
+        "FieldToMatch": { "$ref": "#/definitions/FieldToMatch" },
+        "TextTransformations": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/TextTransformation" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "AndStatement": {
+      "type": "object",
+      "required": ["Statements"],
+      "properties": {
+        "Statements": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Statement" },
+          "minItems": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "OrStatement": {
+      "type": "object",
+      "required": ["Statements"],
+      "properties": {
+        "Statements": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Statement" },
+          "minItems": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "NotStatement": {
+      "type": "object",
+      "required": ["Statement"],
+      "properties": {
+        "Statement": { "$ref": "#/definitions/Statement" }
+      },
+      "additionalProperties": false
+    },
+    "RateBasedStatement": {
+      "type": "object",
+      "required": ["Limit", "AggregateKeyType"],
+      "properties": {
+        "Limit": { "type": "integer", "minimum": 1 },
+        "AggregateKeyType": { "type": "string", "enum": ["IP"] },
+        "EvaluationWindowSec": { "type": "integer", "minimum": 60, "maximum": 86400 },
+        "ScopeDownStatement": { "$ref": "#/definitions/Statement" }
+      },
+      "additionalProperties": false
+    },
+    "FieldToMatch": {
+      "type": "object",
+      "oneOf": [
+        { "properties": { "SingleHeader": { "type": "object", "properties": { "Name": { "type": "string" } }, "required": ["Name"] } }, "required": ["SingleHeader"], "additionalProperties": false },
+        { "properties": { "SingleQueryArgument": { "type": "object", "properties": { "Name": { "type": "string" } }, "required": ["Name"] } }, "required": ["SingleQueryArgument"], "additionalProperties": false },
+        { "properties": { "AllQueryArguments": { "type": "object" } }, "required": ["AllQueryArguments"], "additionalProperties": false },
+        { "properties": { "UriPath": { "type": "object" } }, "required": ["UriPath"], "additionalProperties": false },
+        { "properties": { "QueryString": { "type": "object" } }, "required": ["QueryString"], "additionalProperties": false },
+        { "properties": { "Body": { "type": "object" } }, "required": ["Body"], "additionalProperties": false },
+        { "properties": { "Method": { "type": "object" } }, "required": ["Method"], "additionalProperties": false }
+      ]
+    },
+    "TextTransformation": {
+      "type": "object",
+      "required": ["Priority", "Type"],
+      "properties": {
+        "Priority": { "type": "integer", "minimum": 0 },
+        "Type": {
+          "type": "string",
+          "enum": ["NONE", "COMPRESS_WHITE_SPACE", "HTML_ENTITY_DECODE", "LOWERCASE", "CMD_LINE", "URL_DECODE", "BASE64_DECODE", "HEX_DECODE", "MD5", "REPLACE_COMMENTS", "ESCAPE_SEQ_DECODE", "SQL_HEX_DECODE", "CSS_DECODE", "JS_DECODE", "NORMALIZE_PATH", "NORMALIZE_PATH_WIN", "REMOVE_NULLS", "REPLACE_NULLS", "BASE64_DECODE_EXT", "URL_DECODE_UNI", "UTF8_TO_UNICODE"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ForwardedIPConfig": {
+      "type": "object",
+      "required": ["HeaderName", "FallbackBehavior"],
+      "properties": {
+        "HeaderName": { "type": "string" },
+        "FallbackBehavior": { "type": "string", "enum": ["MATCH", "NO_MATCH"] }
+      },
+      "additionalProperties": false
+    }
+  }
+}
