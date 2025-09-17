@@ -68,7 +68,7 @@ export function RateBasedNode({ data }: NodeProps) {
 
       <div className="px-3 py-2.5 bg-white rounded-lg shadow-md border border-purple-300/30 hover:border-purple-400 hover:shadow-lg transition-all duration-200 w-64 min-h-fit">
         <div className="flex items-start space-x-2.5">
-          <div className="w-6 h-6 bg-gradient-to-br from-purple-500 to-pink-500 rounded-md flex items-center justify-center flex-shrink-0">
+          <div className="w-6 h-6 bg-purple-600 rounded-md flex items-center justify-center flex-shrink-0">
             <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>

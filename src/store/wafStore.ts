@@ -43,6 +43,7 @@ interface WafStore {
   generateRegularRule: () => Rule;
   resetToDefault: () => void;
   showWelcomeScreen: () => void;
+  openEmptyCanvas: () => void;
 }
 
 const generateRuleName = (): string => `rule-${nanoid()}`;
@@ -135,7 +136,7 @@ export const useWafStore = create<WafStore>((set, get) => ({
   jsonInput: JSON.stringify(defaultRule, null, 2),  // Initialize JSON from default rule
   isJsonValid: true,
   validationErrors: [],
-  showWelcome: false,  // Don't show welcome screen, show the canvas with default rule
+  showWelcome: true,  // Show welcome screen by default for new users
   isUpdatingFromCanvas: false,
   isUpdatingFromJson: false,
   forceLayoutUpdate: false,
@@ -445,6 +446,16 @@ export const useWafStore = create<WafStore>((set, get) => ({
       isJsonValid: true,
       validationErrors: []
     });
+  },
+
+  openEmptyCanvas: () => {
+    set({
+      showWelcome: false,
+      ast: null,
+      jsonInput: '',
+      isJsonValid: true,
+      validationErrors: []
+    });
   }
 }));
 
@@ -465,5 +476,9 @@ if (savedRule) {
     console.warn('Failed to load saved rule from localStorage:', error);
     // If loading fails, clear localStorage and show welcome screen
     localStorage.removeItem('waf-rule');
+    useWafStore.setState({ showWelcome: true });
   }
+} else {
+  // No saved rule, ensure welcome screen is shown
+  useWafStore.setState({ showWelcome: true });
 }

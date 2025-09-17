@@ -213,7 +213,7 @@ export function LogicalNode({ data }: NodeProps) {
 
       <div className="px-3 py-2.5 bg-white rounded-lg shadow-md border border-blue-300/30 hover:border-blue-400 hover:shadow-lg transition-all duration-200 w-64">
         <div className="flex items-start space-x-2.5">
-          <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-md flex items-center justify-center flex-shrink-0">
+          <div className="w-6 h-6 bg-indigo-600 rounded-md flex items-center justify-center flex-shrink-0">
             {getIcon()}
           </div>
           <div className="flex-1 min-w-0">

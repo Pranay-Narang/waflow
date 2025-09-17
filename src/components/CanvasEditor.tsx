@@ -269,10 +269,10 @@ export function CanvasEditor() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="border-b border-gray-200/50 p-6 bg-gradient-to-r from-blue-50 to-indigo-50">
+      <div className="border-b border-gray-200/50 p-6 bg-blue-50">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
-            <div className="w-8 h-8 bg-gradient-to-br from-purple-500 to-pink-500 rounded-lg flex items-center justify-center">
+            <div className="w-8 h-8 bg-purple-600 rounded-lg flex items-center justify-center">
               <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
               </svg>
@@ -297,7 +297,7 @@ export function CanvasEditor() {
       </div>
 
       {/* React Flow Canvas */}
-      <div className="flex-1">
+      <div className="flex-1 border-2 border-dashed border-gray-200 rounded-lg m-2 bg-white">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -307,7 +307,7 @@ export function CanvasEditor() {
           nodeTypes={nodeTypes}
           fitView
           fitViewOptions={{ padding: 0.15, minZoom: 0.9, maxZoom: 1.8 }}
-          className="bg-gradient-to-br from-gray-50 to-blue-50/30"
+          className="rounded-lg"
           nodesDraggable={true}
           nodesConnectable={true}
           elementsSelectable={true}
@@ -333,9 +333,9 @@ export function CanvasEditor() {
             showInteractive={false}
           />
           <Background 
-            gap={24} 
-            size={1} 
-            color="#e2e8f0" 
+            gap={20} 
+            size={2} 
+            color="#cbd5e1" 
             variant={'dots' as any}
           />
         </ReactFlow>
