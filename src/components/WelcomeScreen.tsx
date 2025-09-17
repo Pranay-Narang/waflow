@@ -1,14 +1,22 @@
 import { useWafStore } from '../store/wafStore';
 
 export function WelcomeScreen() {
-  const { generateDefaultRule, setRule } = useWafStore();
+  const { generateDefaultRule, generateRegularRule, setRule } = useWafStore();
 
-  const ruleTemplate = {
-    name: 'Rate-Based Rule',
-    description: 'Create a rule that limits requests per IP address over time. You can then add conditions to scope down when the rate limiting applies.',
-    icon: '⏱️',
-    template: () => generateDefaultRule(),
-  };
+  const ruleTemplates = [
+    {
+      name: 'Rate-Based Rule',
+      description: 'Create a rule that limits requests per IP address over time. You can then add conditions to scope down when the rate limiting applies.',
+      icon: '⏱️',
+      template: () => generateDefaultRule(),
+    },
+    {
+      name: 'Regular Rule',
+      description: 'Create a standard rule with conditions to match incoming requests. No rate limiting, just direct matching conditions.',
+      icon: '🛡️',
+      template: () => generateRegularRule(),
+    },
+  ];
 
   const createRule = (template: () => any) => {
     const newRule = template();
@@ -30,27 +38,30 @@ export function WelcomeScreen() {
           </p>
         </div>
 
-        <div className="flex justify-center">
-          <div
-            className="bg-white rounded-xl shadow-lg border border-gray-200/50 p-8 hover:shadow-xl hover:border-blue-300/50 transition-all duration-300 cursor-pointer group max-w-md"
-            onClick={() => createRule(ruleTemplate.template)}
-          >
-            <div className="text-center">
-              <div className="text-6xl mb-6">{ruleTemplate.icon}</div>
-              <h3 className="text-2xl font-semibold text-gray-900 mb-4 group-hover:text-blue-600 transition-colors">
-                {ruleTemplate.name}
-              </h3>
-              <p className="text-gray-600 leading-relaxed mb-6">
-                {ruleTemplate.description}
-              </p>
-              <div className="inline-flex items-center text-blue-600 font-medium group-hover:text-blue-700">
-                Create Rate-Based Rule
-                <svg className="w-5 h-5 ml-2 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
+        <div className="flex justify-center gap-8">
+          {ruleTemplates.map((template, index) => (
+            <div
+              key={index}
+              className="bg-white rounded-xl shadow-lg border border-gray-200/50 p-8 hover:shadow-xl hover:border-blue-300/50 transition-all duration-300 cursor-pointer group max-w-md"
+              onClick={() => createRule(template.template)}
+            >
+              <div className="text-center">
+                <div className="text-6xl mb-6">{template.icon}</div>
+                <h3 className="text-2xl font-semibold text-gray-900 mb-4 group-hover:text-blue-600 transition-colors">
+                  {template.name}
+                </h3>
+                <p className="text-gray-600 leading-relaxed mb-6">
+                  {template.description}
+                </p>
+                <div className="inline-flex items-center text-blue-600 font-medium group-hover:text-blue-700">
+                  Create {template.name}
+                  <svg className="w-5 h-5 ml-2 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </div>
               </div>
             </div>
-          </div>
+          ))}
         </div>
 
 

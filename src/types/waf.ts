@@ -66,9 +66,10 @@ export interface NotStatement {
 
 export interface RateBasedStatement {
   Limit: number;
-  AggregateKeyType: "IP";
+  AggregateKeyType: "IP" | "FORWARDED_IP" | "CONSTANT";
   EvaluationWindowSec?: number;
   ScopeDownStatement?: Statement;
+  ForwardedIPConfig?: ForwardedIPConfig;
 }
 
 export interface FieldToMatch {
@@ -112,6 +113,7 @@ export type ASTNodeType =
   | "or"
   | "not"
   | "rateBase"
+  | "regular"
   | "byteMatch"
   | "geoMatch"
   | "ipSetRef"

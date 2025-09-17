@@ -4,7 +4,7 @@ import type { Rule, Statement, ASTNode } from '../types/waf';
 /**
  * Converts AWS WAF Rule Statement to internal AST representation
  */
-export function statementToAST(statement: Statement): ASTNode {
+export function statementToAST(statement: Statement, isRootStatement = false): ASTNode {
   // Handle AWS WAF wrapped format
   if ('ByteMatchStatement' in (statement as any)) {
     return statementToAST((statement as any).ByteMatchStatement);
@@ -20,21 +20,45 @@ export function statementToAST(statement: Statement): ASTNode {
   }
   if ('AndStatement' in (statement as any)) {
     const andStatement = (statement as any).AndStatement;
-    return {
+    const logicalNode = {
       id: nanoid(),
-      type: 'and',
+      type: 'and' as const,
       data: {},
       children: andStatement.Statements.map((stmt: any) => statementToAST(stmt)),
     };
+    
+    // If this is a root statement and not inside a RateBasedStatement, wrap with regular node
+    if (isRootStatement) {
+      return {
+        id: nanoid(),
+        type: 'regular',
+        data: {},
+        children: [logicalNode],
+      };
+    }
+    
+    return logicalNode;
   }
   if ('OrStatement' in (statement as any)) {
     const orStatement = (statement as any).OrStatement;
-    return {
+    const logicalNode = {
       id: nanoid(),
-      type: 'or',
+      type: 'or' as const,
       data: {},
       children: orStatement.Statements.map((stmt: any) => statementToAST(stmt)),
     };
+    
+    // If this is a root statement and not inside a RateBasedStatement, wrap with regular node
+    if (isRootStatement) {
+      return {
+        id: nanoid(),
+        type: 'regular',
+        data: {},
+        children: [logicalNode],
+      };
+    }
+    
+    return logicalNode;
   }
   if ('NotStatement' in (statement as any)) {
     return statementToAST((statement as any).NotStatement);
@@ -104,6 +128,7 @@ export function statementToAST(statement: Statement): ASTNode {
         Limit: rateStatement.Limit,
         AggregateKeyType: rateStatement.AggregateKeyType,
         ...(rateStatement.EvaluationWindowSec && { EvaluationWindowSec: rateStatement.EvaluationWindowSec }),
+        ...(rateStatement.ForwardedIPConfig && { ForwardedIPConfig: rateStatement.ForwardedIPConfig }),
       },
     };
 
@@ -199,13 +224,16 @@ export function astToStatement(ast: ASTNode): Statement {
         TextTransformations: ast.data.TextTransformations || [{ Priority: 0, Type: 'NONE' }],
       };
 
-    case 'rateBase':
+     case 'rateBase':
       const rateStatement: any = {
         Limit: ast.data.Limit || 1000,
-        AggregateKeyType: 'IP',
+        AggregateKeyType: ast.data.AggregateKeyType || 'IP',
       };
       if (ast.data.EvaluationWindowSec) {
         rateStatement.EvaluationWindowSec = ast.data.EvaluationWindowSec;
+      }
+      if (ast.data.ForwardedIPConfig) {
+        rateStatement.ForwardedIPConfig = ast.data.ForwardedIPConfig;
       }
       if (ast.children && ast.children.length > 0) {
         const childAST = ast.children[0];
@@ -215,21 +243,29 @@ export function astToStatement(ast: ASTNode): Statement {
       }
       return rateStatement;
 
-    case 'and':
-      return {
-        Statements: (ast.children || []).map(child => {
-          const childStatement = astToStatement(child);
-          return wrapChildStatement(child, childStatement);
-        }),
-      };
+     case 'regular':
+       // Regular nodes should have exactly one child (the logical node)
+       if (!ast.children || ast.children.length !== 1) {
+         throw new Error('Regular rule node must have exactly one logical child');
+       }
+       // Return the child's statement directly (will be wrapped at rule level)
+       return astToStatement(ast.children[0]);
 
-    case 'or':
-      return {
-        Statements: (ast.children || []).map(child => {
-          const childStatement = astToStatement(child);
-          return wrapChildStatement(child, childStatement);
-        }),
-      };
+     case 'and':
+       return {
+         Statements: (ast.children || []).map(child => {
+           const childStatement = astToStatement(child);
+           return wrapChildStatement(child, childStatement);
+         }),
+       };
+
+     case 'or':
+       return {
+         Statements: (ast.children || []).map(child => {
+           const childStatement = astToStatement(child);
+           return wrapChildStatement(child, childStatement);
+         }),
+       };
 
     case 'not':
       if (!ast.children || ast.children.length === 0) {
@@ -250,7 +286,11 @@ export function astToStatement(ast: ASTNode): Statement {
  * Converts a complete Rule to AST representation
  */
 export function ruleToAST(rule: Rule): ASTNode {
-  return statementToAST(rule.Statement);
+  // Check if this is a rate-based rule (has RateBasedStatement at root)
+  const hasRateBasedStatement = 'RateBasedStatement' in (rule.Statement as any);
+  
+  // Only mark as root statement for non-rate-based rules
+  return statementToAST(rule.Statement, !hasRateBasedStatement);
 }
 
 /**
@@ -282,6 +322,9 @@ function wrapChildStatement(ast: ASTNode, statement: any): any {
       return { NotStatement: statement };
     case 'rateBase':
       return { RateBasedStatement: statement };
+    case 'regular':
+      // Regular nodes should not be wrapped as children, they are root-level wrappers
+      return statement;
     default:
       return statement;
   }
@@ -307,6 +350,24 @@ export function astToRule(ast: ASTNode, existingRule: Rule): Rule {
       break;
     case 'regexMatch':
       wrappedStatement = wrapStatement(statement, 'RegexMatchStatement');
+      break;
+    case 'regular':
+      // Regular nodes contain the actual logical statement as their child
+      // The statement is already the logical statement, so we need to wrap it based on the child type
+      if (ast.children && ast.children.length === 1) {
+        const childType = ast.children[0].type;
+        if (childType === 'or') {
+          wrappedStatement = wrapStatement(statement, 'OrStatement');
+        } else if (childType === 'and') {
+          wrappedStatement = wrapStatement(statement, 'AndStatement');
+        } else if (childType === 'not') {
+          wrappedStatement = wrapStatement(statement, 'NotStatement');
+        } else {
+          wrappedStatement = statement;
+        }
+      } else {
+        wrappedStatement = statement;
+      }
       break;
     case 'and':
       wrappedStatement = wrapStatement(statement, 'AndStatement');

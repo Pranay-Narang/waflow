@@ -68,16 +68,17 @@ export function astToReactFlow(ast: ASTNode | null): { nodes: Node[]; edges: Edg
  * Calculate node position based on improved tree layout
  */
 function calculateNodePosition(depth: number, siblingIndex: number, totalSiblings: number): { x: number; y: number } {
-  const LEVEL_HEIGHT = 200; // Increased vertical spacing
-  const NODE_WIDTH = 280; // Account for wider nodes
-  const MIN_HORIZONTAL_SPACING = 60; // More horizontal spacing
+  const LEVEL_HEIGHT = 220; // More vertical spacing to prevent clutter
+  const NODE_WIDTH = 300; // Account for wider nodes
+  const MIN_HORIZONTAL_SPACING = 120; // More horizontal spacing between siblings
   const CANVAS_CENTER_X = 500; // Canvas center point
+  const TOP_PADDING = 100; // Top padding
 
-  const y = depth * LEVEL_HEIGHT + 100; // Add top padding
+  const y = depth * LEVEL_HEIGHT + TOP_PADDING;
   
   // For root node
   if (depth === 0) {
-    return { x: CANVAS_CENTER_X, y: 100 };
+    return { x: CANVAS_CENTER_X, y: TOP_PADDING };
   }
 
   // Calculate horizontal spacing with better distribution
@@ -85,15 +86,10 @@ function calculateNodePosition(depth: number, siblingIndex: number, totalSibling
     return { x: CANVAS_CENTER_X, y };
   }
 
-  // For multiple siblings, spread them out more evenly
-  const totalWidth = Math.max(
-    totalSiblings * NODE_WIDTH + (totalSiblings - 1) * MIN_HORIZONTAL_SPACING, 
-    800 // Minimum total width
-  );
-  
+  // For multiple siblings, ensure generous spacing
+  const totalWidth = (totalSiblings - 1) * (NODE_WIDTH + MIN_HORIZONTAL_SPACING);
   const startX = CANVAS_CENTER_X - totalWidth / 2;
-  const spacing = totalWidth / Math.max(totalSiblings - 1, 1);
-  const x = startX + siblingIndex * spacing;
+  const x = startX + siblingIndex * (NODE_WIDTH + MIN_HORIZONTAL_SPACING);
 
   return { x, y };
 }
@@ -109,6 +105,8 @@ function getReactFlowNodeType(astType: string): string {
       return 'logical';
     case 'rateBase':
       return 'rateBased';
+    case 'regular':
+      return 'regular';
     default:
       return 'statement';
   }
@@ -123,6 +121,7 @@ function getNodeLabel(astType: string): string {
     or: 'OR Logic',
     not: 'NOT Logic',
     rateBase: 'Rate Based',
+    regular: 'Regular Rule',
     byteMatch: 'Byte Match',
     geoMatch: 'Geo Match',
     ipSetRef: 'IP Set Reference',

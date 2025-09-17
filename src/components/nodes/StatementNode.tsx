@@ -3,7 +3,7 @@ import type { NodeProps } from 'reactflow';
 import { useWafStore } from '../../store/wafStore';
 
 export function StatementNode({ data }: NodeProps) {
-  const { updateNodeData } = useWafStore();
+  const { updateNodeData, deleteNode } = useWafStore();
 
   const fieldOptions = [
     { value: 'UriPath', label: 'URI Path', config: {} },
@@ -206,6 +206,25 @@ export function StatementNode({ data }: NodeProps) {
         position={Position.Top} 
         className="!bg-green-400 !border !border-white !w-2 !h-2 !opacity-60 hover:!opacity-100"
       />
+      
+      {/* Delete Button */}
+      <div className="absolute -top-2 -right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+        <div className="nodrag">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              deleteNode(data.astNodeId);
+            }}
+            className="w-6 h-6 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center text-xs transition-colors shadow-lg"
+            title="Delete node"
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            ×
+          </button>
+        </div>
+      </div>
+
       <div className="px-3 py-2.5 bg-white rounded-lg shadow-md border border-green-300/30 hover:border-green-400 hover:shadow-lg transition-all duration-200 w-64">
         <div className="flex items-start space-x-2.5">
           <div className="w-6 h-6 bg-gradient-to-br from-green-500 to-emerald-500 rounded-md flex items-center justify-center flex-shrink-0">

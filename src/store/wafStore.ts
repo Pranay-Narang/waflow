@@ -18,6 +18,7 @@ interface WafStore {
   isUpdatingFromCanvas: boolean;
   isUpdatingFromJson: boolean;
   forceLayoutUpdate: boolean;
+  isDataOnlyUpdate: boolean;
   
   // Actions
   setRule: (rule: Rule) => void;
@@ -34,9 +35,12 @@ interface WafStore {
   updateNodeData: (nodeId: string, newData: any) => void;
   updateNodeType: (nodeId: string, newType: string) => void;
   addChildNode: (parentNodeId: string, childType: string, childData: any) => void;
+  deleteNode: (nodeId: string) => void;
+  updateRuleAction: (actionType: 'Allow' | 'Block' | 'Count') => void;
   
   // Generators
   generateDefaultRule: () => Rule;
+  generateRegularRule: () => Rule;
   resetToDefault: () => void;
   showWelcomeScreen: () => void;
 }
@@ -86,19 +90,56 @@ const generateDefaultRule = (): Rule => {
   };
 };
 
+const generateRegularRule = (): Rule => {
+  const name = generateRuleName();
+  return {
+    Name: name,
+    Priority: 0,
+    Statement: {
+      OrStatement: {
+        Statements: [
+          {
+            ByteMatchStatement: {
+              SearchString: "/admin",
+              FieldToMatch: { UriPath: {} },
+              TextTransformations: [{ Priority: 0, Type: "NONE" }],
+              PositionalConstraint: "CONTAINS"
+            }
+          },
+          {
+            ByteMatchStatement: {
+              SearchString: "/login",
+              FieldToMatch: { UriPath: {} },
+              TextTransformations: [{ Priority: 0, Type: "NONE" }],
+              PositionalConstraint: "CONTAINS"
+            }
+          }
+        ]
+      }
+    } as any,
+    Action: { Block: {} },
+    VisibilityConfig: {
+      SampledRequestsEnabled: true,
+      CloudWatchMetricsEnabled: true,
+      MetricName: name.replace(/[^a-zA-Z0-9]/g, '')
+    }
+  };
+};
+
 const defaultRule = generateDefaultRule();
 
 export const useWafStore = create<WafStore>((set, get) => ({
   // Initial state
   rule: defaultRule,
-  ast: null,
-  jsonInput: '',
+  ast: ruleToAST(defaultRule),  // Initialize AST from default rule
+  jsonInput: JSON.stringify(defaultRule, null, 2),  // Initialize JSON from default rule
   isJsonValid: true,
   validationErrors: [],
-  showWelcome: true,
+  showWelcome: false,  // Don't show welcome screen, show the canvas with default rule
   isUpdatingFromCanvas: false,
   isUpdatingFromJson: false,
   forceLayoutUpdate: false,
+  isDataOnlyUpdate: false,
   
   // Actions
   setRule: (rule: Rule) => {
@@ -107,10 +148,13 @@ export const useWafStore = create<WafStore>((set, get) => ({
       rule, 
       ast,
       jsonInput: JSON.stringify(rule, null, 2),
-      showWelcome: false 
+      showWelcome: false,
+      forceLayoutUpdate: true  // Force layout for new rules
     });
     // Auto-save to localStorage
     localStorage.setItem('waf-rule', JSON.stringify(rule));
+    // Reset force layout flag after a tick
+    setTimeout(() => set({ forceLayoutUpdate: false }), 0);
   },
   
   setAST: (ast: ASTNode | null) => set({ ast }),
@@ -192,7 +236,19 @@ export const useWafStore = create<WafStore>((set, get) => ({
     
     const updatedAST = updateNodeInAST(ast);
     console.log('Calling updateASTFromCanvas with:', updatedAST);
-    get().updateASTFromCanvas(updatedAST);
+    
+    // For node data updates, we don't want to trigger layout changes
+    const { rule } = get();
+    const newRule = astToRule(updatedAST, rule);
+    set({ 
+      ast: updatedAST, 
+      rule: newRule,
+      jsonInput: JSON.stringify(newRule, null, 2),
+      isDataOnlyUpdate: true 
+    });
+    localStorage.setItem('waf-rule', JSON.stringify(newRule));
+    // Reset flag after a tick
+    setTimeout(() => set({ isDataOnlyUpdate: false }), 0);
   },
 
   updateNodeType: (nodeId: string, newType: string) => {
@@ -270,10 +326,101 @@ export const useWafStore = create<WafStore>((set, get) => ({
       isUpdatingFromJson: false,
       forceLayoutUpdate: false 
     }), 0);
-  },
-  
-  // Generators
+   },
+
+   deleteNode: (nodeId: string) => {
+     console.log('Store deleteNode called:', { nodeId });
+     const { ast, rule } = get();
+     if (!ast) {
+       console.log('No AST found in deleteNode');
+       return;
+     }
+     
+     // Check if this is the root node - prevent deletion
+     if (ast.id === nodeId) {
+       console.log('Cannot delete root node');
+       return;
+     }
+     
+     // Find the node to check its type before deletion
+     const findNodeById = (node: ASTNode): ASTNode | null => {
+       if (node.id === nodeId) return node;
+       if (node.children) {
+         for (const child of node.children) {
+           const found = findNodeById(child);
+           if (found) return found;
+         }
+       }
+       return null;
+     };
+     
+     const nodeToDelete = findNodeById(ast);
+     if (nodeToDelete && (nodeToDelete.type === 'and' || nodeToDelete.type === 'or' || nodeToDelete.type === 'not')) {
+       console.log('Cannot delete logical nodes (and/or/not)');
+       return;
+     }
+     
+     const deleteNodeInAST = (node: ASTNode): ASTNode | null => {
+       // If this is the node to delete, return null (which will remove it)
+       if (node.id === nodeId) {
+         console.log('Found node to delete:', node.id);
+         return null;
+       }
+       // If node has children, recursively filter them
+       if (node.children) {
+         const filteredChildren = node.children
+           .map(deleteNodeInAST)
+           .filter((child): child is ASTNode => child !== null);
+         return { ...node, children: filteredChildren };
+       }
+       return node;
+     };
+     
+     const updatedAST = deleteNodeInAST(ast);
+     
+     // If the root node was deleted, this shouldn't happen due to the check above
+     if (!updatedAST) {
+       console.log('Unexpected: Root node was deleted');
+       return;
+     }
+     
+     // Force update like addChildNode
+     const newRule = astToRule(updatedAST, rule);
+     set({ 
+       ast: updatedAST,
+       rule: newRule,
+       jsonInput: JSON.stringify(newRule, null, 2),
+       isUpdatingFromJson: true,
+       forceLayoutUpdate: true  // Force layout update
+     });
+     localStorage.setItem('waf-rule', JSON.stringify(newRule));
+     setTimeout(() => set({ 
+       isUpdatingFromJson: false,
+       forceLayoutUpdate: false 
+     }), 0);
+   },
+
+   updateRuleAction: (actionType: 'Allow' | 'Block' | 'Count') => {
+     const { rule } = get();
+     const newAction = { [actionType]: {} };
+     const newRule = { ...rule, Action: newAction };
+     
+     set({ 
+       rule: newRule,
+       jsonInput: JSON.stringify(newRule, null, 2),
+       isUpdatingFromJson: true,
+       forceLayoutUpdate: true
+     });
+     localStorage.setItem('waf-rule', JSON.stringify(newRule));
+     setTimeout(() => set({ 
+       isUpdatingFromJson: false,
+       forceLayoutUpdate: false 
+     }), 0);
+   },
+   
+   // Generators
   generateDefaultRule,
+  generateRegularRule,
   
   resetToDefault: () => {
     const defaultRule = generateDefaultRule();

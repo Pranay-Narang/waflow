@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactFlow, {
   addEdge,
   useNodesState,
@@ -10,22 +10,25 @@ import type { Connection, NodeTypes } from 'reactflow';
 import 'reactflow/dist/style.css';
 
 import { useWafStore } from '../store/wafStore';
-import { StatementNode, LogicalNode, RateBasedNode } from './nodes';
+import { StatementNode, LogicalNode, RateBasedNode, RegularRuleNode } from './nodes';
 import { astToReactFlow, reactFlowToAST } from '../utils/layoutUtils';
 
 const nodeTypes: NodeTypes = {
   statement: StatementNode,
   logical: LogicalNode,
   rateBased: RateBasedNode,
+  regular: RegularRuleNode,
 };
 
 export function CanvasEditor() {
-  const { 
+  const {
     ast, 
     rule,
     isUpdatingFromJson,
     forceLayoutUpdate,
-    updateASTFromCanvas 
+    updateASTFromCanvas,
+    updateRuleAction,
+    isDataOnlyUpdate
   } = useWafStore();
   
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
@@ -33,27 +36,146 @@ export function CanvasEditor() {
 
   const astRef = useRef(ast);
 
-  // Update canvas when AST structure changes, with smart auto-layout
+  // Force initial render on component mount
   useEffect(() => {
-    const astChanged = JSON.stringify(astRef.current) !== JSON.stringify(ast);
-    
-    // Always auto-layout if:
-    // 1. AST structure changed (structural changes)
-    // 2. Updating from JSON (user changed JSON)
-    // 3. Force layout update (adding nodes, etc.)
-    // 4. No AST (clearing canvas)
-    const shouldAutoLayout = astChanged || isUpdatingFromJson || forceLayoutUpdate;
-    
-    if (ast && shouldAutoLayout) {
+    if (ast && nodes.length === 0) {
+      console.log('Forcing initial canvas render');
       const { nodes: newNodes, edges: newEdges } = astToReactFlow(ast);
       setNodes(newNodes);
       setEdges(newEdges);
       astRef.current = ast;
-    } else if (!ast) {
-      setNodes([]);
-      setEdges([]);
     }
-  }, [ast, isUpdatingFromJson, forceLayoutUpdate, setNodes, setEdges]);
+  }, []); // Run only on mount
+  const [showActionDropdown, setShowActionDropdown] = useState(false);
+
+  // Helper function to detect if AST change is structural (nodes added/removed) vs data-only
+  const isStructuralChange = (oldAST: any, newAST: any): boolean => {
+    try {
+      if (!oldAST || !newAST) return true;
+      
+      const getNodeStructure = (node: any): any => {
+        if (!node) return null;
+        const structure: any = {
+          id: node.id,
+          type: node.type,
+          childCount: node.children ? node.children.length : 0
+        };
+        if (node.children) {
+          structure.children = node.children.map(getNodeStructure);
+        }
+        return structure;
+      };
+      
+      const oldStructure = JSON.stringify(getNodeStructure(oldAST));
+      const newStructure = JSON.stringify(getNodeStructure(newAST));
+      
+      return oldStructure !== newStructure;
+    } catch (error) {
+      console.error('Error in isStructuralChange:', error);
+      return true; // Default to structural change on error
+    }
+  };
+
+  // Close action dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Element;
+      if (!target.closest('[data-action-dropdown]')) {
+        setShowActionDropdown(false);
+      }
+    };
+
+    if (showActionDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showActionDropdown]);
+
+  // Update canvas when AST structure changes, with smart auto-layout
+  useEffect(() => {
+    try {
+      console.log('Canvas useEffect triggered:', { 
+        ast: !!ast, 
+        astId: ast?.id,
+        isUpdatingFromJson, 
+        forceLayoutUpdate, 
+        isDataOnlyUpdate,
+        nodesLength: nodes.length,
+        astRefCurrent: !!astRef.current,
+        astRefId: astRef.current?.id
+      });
+
+      if (!ast) {
+        console.log('No AST, clearing canvas');
+        setNodes([]);
+        setEdges([]);
+        return;
+      }
+
+      const astChanged = JSON.stringify(astRef.current) !== JSON.stringify(ast);
+      console.log('AST changed:', astChanged);
+
+      if (!astChanged) {
+        console.log('No AST change, skipping update');
+        return;
+      }
+
+      const structuralChange = isStructuralChange(astRef.current, ast);
+      console.log('Structural change detected:', structuralChange);
+      
+      // Always auto-layout if:
+      // 1. Structural changes (nodes added/removed)
+      // 2. Force layout update (adding nodes, etc.)
+      // 3. Updating from JSON AND it's a structural change
+      // 4. No previous AST (initial load or new rule)
+      const shouldAutoLayout = structuralChange || forceLayoutUpdate || (isUpdatingFromJson && structuralChange) || !astRef.current;
+      console.log('Should auto-layout:', shouldAutoLayout);
+      
+      const { nodes: newNodes, edges: newEdges } = astToReactFlow(ast);
+      console.log('Generated nodes/edges:', { nodesCount: newNodes.length, edgesCount: newEdges.length });
+
+      if (!newNodes || newNodes.length === 0) {
+        console.warn('astToReactFlow returned empty nodes, this might indicate an issue');
+      }
+
+      if (shouldAutoLayout) {
+        console.log('Applying auto-layout');
+        setNodes(newNodes);
+        setEdges(newEdges);
+      } else {
+        console.log('Preserving positions');
+        // For data-only updates, preserve existing positions
+        const updatedNodes = newNodes.map(newNode => {
+          const existingNode = nodes.find(node => node.id === newNode.id);
+          if (existingNode) {
+            return {
+              ...newNode,
+              position: existingNode.position // Preserve position
+            };
+          }
+          return newNode;
+        });
+        
+        setNodes(updatedNodes);
+        setEdges(newEdges);
+      }
+
+      astRef.current = ast;
+    } catch (error) {
+      console.error('Error in canvas useEffect:', error);
+      // Fallback to simple update on error
+      if (ast) {
+        try {
+          const { nodes: newNodes, edges: newEdges } = astToReactFlow(ast);
+          setNodes(newNodes);
+          setEdges(newEdges);
+          astRef.current = ast;
+        } catch (fallbackError) {
+          console.error('Fallback update also failed:', fallbackError);
+        }
+      }
+    }
+  }, [ast, isUpdatingFromJson, forceLayoutUpdate, isDataOnlyUpdate]);
 
   const onConnect = useCallback(
     (params: Connection) => setEdges((eds) => addEdge(params, eds)),
@@ -97,34 +219,51 @@ export function CanvasEditor() {
 
 
   const getActionBadge = () => {
-    if (rule.Action.Allow) {
-      return (
-        <div className="flex items-center space-x-2 px-3 py-2 bg-green-50 border border-green-200 rounded-lg">
-          <div className="w-3 h-3 bg-green-500 rounded-full"></div>
-           <span className="text-sm font-semibold text-green-800">ALLOW</span>
-          <span className="text-xs text-green-600">Traffic permitted</span>
-        </div>
-      );
-    }
-    if (rule.Action.Block) {
-      return (
-        <div className="flex items-center space-x-2 px-3 py-2 bg-red-50 border border-red-200 rounded-lg">
-          <div className="w-3 h-3 bg-red-500 rounded-full"></div>
-           <span className="text-sm font-semibold text-red-800">BLOCK</span>
-          <span className="text-xs text-red-600">Traffic blocked</span>
-        </div>
-      );
-    }
-    if (rule.Action.Count) {
-      return (
-        <div className="flex items-center space-x-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg">
-          <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
-           <span className="text-sm font-semibold text-blue-800">COUNT</span>
-          <span className="text-xs text-blue-600">Traffic counted</span>
-        </div>
-      );
-    }
-    return null;
+    const currentAction = Object.keys(rule.Action)[0];
+    
+    const actionConfig = {
+      Allow: { bg: 'bg-green-50', border: 'border-green-200', dot: 'bg-green-500', text: 'text-green-800', desc: 'text-green-600', description: 'Traffic permitted' },
+      Block: { bg: 'bg-red-50', border: 'border-red-200', dot: 'bg-red-500', text: 'text-red-800', desc: 'text-red-600', description: 'Traffic blocked' },
+      Count: { bg: 'bg-blue-50', border: 'border-blue-200', dot: 'bg-blue-500', text: 'text-blue-800', desc: 'text-blue-600', description: 'Traffic counted' }
+    };
+
+    const config = actionConfig[currentAction as keyof typeof actionConfig];
+    
+    return (
+      <div className="relative" data-action-dropdown>
+        <button
+          onClick={() => setShowActionDropdown(!showActionDropdown)}
+          className={`flex items-center space-x-2 px-3 py-2 ${config.bg} ${config.border} border rounded-lg hover:shadow-md transition-all cursor-pointer`}
+        >
+          <div className={`w-3 h-3 ${config.dot} rounded-full`}></div>
+          <span className={`text-sm font-semibold ${config.text}`}>{currentAction.toUpperCase()}</span>
+          <span className={`text-xs ${config.desc}`}>{config.description}</span>
+          <svg className={`w-4 h-4 ${config.text} ml-1`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+        
+        {showActionDropdown && (
+          <div className="absolute top-full left-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl z-50 min-w-[180px]">
+            {['Allow', 'Block', 'Count'].map(action => (
+              <button
+                key={action}
+                onClick={() => {
+                  updateRuleAction(action as 'Allow' | 'Block' | 'Count');
+                  setShowActionDropdown(false);
+                }}
+                className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-50 flex items-center space-x-2 first:rounded-t-lg last:rounded-b-lg ${
+                  currentAction === action ? 'bg-blue-50 text-blue-700' : ''
+                }`}
+              >
+                <div className={`w-3 h-3 ${actionConfig[action as keyof typeof actionConfig].dot} rounded-full`}></div>
+                <span>{action}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -167,7 +306,7 @@ export function CanvasEditor() {
           onConnect={onConnect}
           nodeTypes={nodeTypes}
           fitView
-          fitViewOptions={{ padding: 0.2, minZoom: 0.5, maxZoom: 1.5 }}
+          fitViewOptions={{ padding: 0.15, minZoom: 0.9, maxZoom: 1.8 }}
           className="bg-gradient-to-br from-gray-50 to-blue-50/30"
           nodesDraggable={true}
           nodesConnectable={true}
@@ -176,8 +315,8 @@ export function CanvasEditor() {
           zoomOnScroll={true}
           zoomOnPinch={true}
           zoomOnDoubleClick={false}
-          minZoom={0.3}
-          maxZoom={2}
+          minZoom={0.6}
+          maxZoom={2.5}
           defaultEdgeOptions={{
             type: 'smoothstep',
             style: { strokeWidth: 2, stroke: '#94a3b8' },
