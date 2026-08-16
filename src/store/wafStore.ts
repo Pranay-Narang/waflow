@@ -460,25 +460,5 @@ export const useWafStore = create<WafStore>((set, get) => ({
 }));
 
 // Load from localStorage on app start
-const savedRule = localStorage.getItem('waf-rule');
-if (savedRule) {
-  try {
-    const rule = JSON.parse(savedRule);
-    const ast = ruleToAST(rule);
-    // Override the initial welcome screen if we have a saved rule
-    useWafStore.setState({ 
-      rule,
-      ast,
-      jsonInput: JSON.stringify(rule, null, 2),
-      showWelcome: false 
-    });
-  } catch (error) {
-    console.warn('Failed to load saved rule from localStorage:', error);
-    // If loading fails, clear localStorage and show welcome screen
-    localStorage.removeItem('waf-rule');
-    useWafStore.setState({ showWelcome: true });
-  }
-} else {
-  // No saved rule, ensure welcome screen is shown
-  useWafStore.setState({ showWelcome: true });
-}
+// Always show welcome screen on first load
+useWafStore.setState({ showWelcome: true });
